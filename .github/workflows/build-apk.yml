@@ -70,26 +70,27 @@ jobs:
           RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           ARGS=""
-          if [ "$ABI_INPUT" != "all" ]; then ARGS="-Pandroid.injected.build.abi=$ABI_INPUT"; fi
+          if [ "$ABI_INPUT" != "all" ]; then ARGS="-PextragramAbi=$ABI_INPUT"; fi
           if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
             ARGS="$ARGS -PRELEASE_STORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }} -PRELEASE_KEY_ALIAS=${{ secrets.KEY_ALIAS }} -PRELEASE_KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}"
           fi
           chmod +x gradlew
           ./gradlew :TMessagesProj_App:assembleAfatRelease $ARGS --stacktrace
 
-      - name: Locate APKs
+      - name: Verify APK
         if: always()
         run: |
-          FILES=$(find . -path ./TMessagesProj/jni -prune -o \( -name "*.apk" -o -name "*.aab" \) -type f -print -exec ls -lh {} \; 2>/dev/null | tr '\n' ';')
-          echo "::notice title=apk-files::${FILES:-NONE FOUND}"
-          echo "${FILES:-NONE FOUND}" | tr ';' '\n' >> "$GITHUB_STEP_SUMMARY"
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          APK=$(ls TMessagesProj_App/build/outputs/apk/afat/release/*.apk 2>/dev/null | head -1)
+          if [ -z "$APK" ]; then echo "::error title=apk-verify::no APK in outputs/apk/afat/release"; find . -path ./TMessagesProj/jni -prune -o -name "*.apk" -print; exit 0; fi
+          INFO="$APK $(ls -lh "$APK" | awk '{print $5}');"
+          INFO="$INFO $("$BT/apksigner" verify --verbose --print-certs "$APK" 2>&1 | head -10 | tr '\n' ';')"
+          INFO="$INFO $("$BT/aapt2" dump badging "$APK" 2>&1 | grep -E "^package|sdkVersion|targetSdk|native-code|testOnly|application-label:" | tr '\n' ';')"
+          echo "::notice title=apk-verify::$INFO"
 
       - name: Upload APK
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ExtraGram-apk
-          path: |
-            **/build/**/*.apk
-            **/build/**/*.aab
-          if-no-files-found: warn
+          path: TMessagesProj_App/build/outputs/apk/afat/release/*.apk
+          if-no-files-found: error

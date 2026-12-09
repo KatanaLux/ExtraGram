@@ -126,7 +126,8 @@ android {
         }
         afat {
             ndk {
-                abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
+                // ExtraGram: -PextragramAbi=arm64-v8a limits the build to one ABI (faster CI); default = all four
+                abiFilters.addAll(project.hasProperty('extragramAbi') ? project.property('extragramAbi').toString().split(',').toList() : ['armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'])
             }
             sourceSets.debug {
                 manifest.srcFile '../TMessagesProj/config/debug/AndroidManifest_SDK23.xml'
