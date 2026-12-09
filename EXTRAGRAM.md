@@ -22,3 +22,10 @@ Help/FAQ/Terms links, t.me link parsing, Google Play services (maps, billing, ML
 
 ## License
 GPLv2: you must publish your modified source and keep the license/copyright notices.
+
+## CI (GitHub Actions)
+`.github/workflows/build-apk.yml` builds a release APK on every push to `main` (Actions tab -> run -> Artifacts -> ExtraGram-apk).
+Manual run lets you pick ABI (arm64-v8a is fastest).
+Optional repo secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` (own signing key), `GOOGLE_SERVICES_JSON` (own Firebase for push).
+The `google-services.json` files in the repo are STUBS (upstream Telegram Firebase config was removed). Push notifications need your own Firebase project.
+Without own keystore the APK is signed with the public upstream test key - do NOT distribute such builds.

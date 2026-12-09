@@ -1,0 +1,83 @@
+name: Build ExtraGram APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      abi:
+        description: "ABI to build (arm64-v8a is fastest; use all for universal APK)"
+        default: "arm64-v8a"
+        type: choice
+        options: [arm64-v8a, armeabi-v7a, x86_64, x86, all]
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK / NDK components
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Optional: sign with your own key (repo secrets). Without them the bundled test keystore is used.
+      - name: Use custom keystore (if secrets set)
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > TMessagesProj/config/release.keystore
+            echo "Custom keystore installed"
+          else
+            echo "No KEYSTORE_BASE64 secret - using bundled test keystore"
+          fi
+
+      # Optional: real Firebase config for push notifications.
+      - name: Use custom google-services.json (if secret set)
+        env:
+          GS_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GS_JSON" ]; then
+            for d in TMessagesProj TMessagesProj_App; do echo "$GS_JSON" > $d/google-services.json; done
+            echo "Custom google-services.json installed"
+          fi
+
+      - name: Build release APK
+        env:
+          ABI_INPUT: ${{ github.event.inputs.abi || 'arm64-v8a' }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          ARGS=""
+          if [ "$ABI_INPUT" != "all" ]; then ARGS="-Pandroid.injected.build.abi=$ABI_INPUT"; fi
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            ARGS="$ARGS -PRELEASE_STORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }} -PRELEASE_KEY_ALIAS=${{ secrets.KEY_ALIAS }} -PRELEASE_KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}"
+          fi
+          chmod +x gradlew
+          ./gradlew :TMessagesProj_App:assembleAfatRelease $ARGS --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ExtraGram-apk
+          path: TMessagesProj_App/build/outputs/apk/afat/release/*.apk
+          if-no-files-found: error
