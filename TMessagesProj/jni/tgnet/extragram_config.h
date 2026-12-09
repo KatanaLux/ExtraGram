@@ -3,23 +3,22 @@
 #ifndef EXTRAGRAM_CONFIG_H
 #define EXTRAGRAM_CONFIG_H
 
-// Address of your MTProto-compatible server (IPv4 literal; 10.0.2.2 = host machine from Android emulator).
-#define EG_DC_IPV4 "10.0.2.2"
-// Optional IPv6 literal, empty string to disable.
+// Address of your MTProto-compatible server (Teamgram gateway).
+#define EG_DC_IPV4 "31.77.145.213"
 #define EG_DC_IPV6 ""
-#define EG_DC_PORT 443
+#define EG_DC_PORT 10443
 #define EG_DC_ID 1
 
-// RSA public key of YOUR server (PEM, PKCS#1). !!! REPLACE with the key generated for your backend !!!
-// The default below is the original upstream key and will NOT work with a custom server handshake.
+// Public RSA key of the server (PKCS#1). NOTE: this is Teamgram's DEFAULT key shipped in its public repo;
+// replace it with your own generated key pair before any real use.
 #define EG_SERVER_PUBLIC_KEY \
     "-----BEGIN RSA PUBLIC KEY-----\n" \
-    "MIIBCgKCAQEA6LszBcC1LGzyr992NzE0ieY+BSaOW622Aa9Bd4ZHLl+TuFQ4lo4g\n" \
-    "5nKaMBwK/BIb9xUfg0Q29/2mgIR6Zr9krM7HjuIcCzFvDtr+L0GQjae9H0pRB2OO\n" \
-    "62cECs5HKhT5DZ98K33vmWiLowc621dQuwKWSQKjWf50XYFw42h21P2KXUGyp2y/\n" \
-    "+aEyZ+uVgLLQbRA1dEjSDZ2iGRy12Mk5gpYc397aYp438fsJoHIgJ2lgMv5h7WY9\n" \
-    "t6N/byY9Nw9p21Og3AoXSL2q/2IJ1WRUhebgAdGVMlV1fkuOQoEzR7EdpqtQD9Cs\n" \
-    "5+bfo3Nhmcyvk5ftB0WkJ9z6bNZ7yxrP8wIDAQAB\n" \
-    "-----END RSA PUBLIC KEY-----"
+    "MIIBCgKCAQEAvKLEOWTzt9Hn3/9Kdp/RdHcEhzmd8xXeLSpHIIzaXTLJDw8BhJy1\n" \
+    "jR/iqeG8Je5yrtVabqMSkA6ltIpgylH///FojMsX1BHu4EPYOXQgB0qOi6kr08iX\n" \
+    "ZIH9/iOPQOWDsL+Lt8gDG0xBy+sPe/2ZHdzKMjX6O9B4sOsxjFrk5qDoWDrioJor\n" \
+    "AJ7eFAfPpOBf2w73ohXudSrJE0lbQ8pCWNpMY8cB9i8r+WBitcvouLDAvmtnTX7a\n" \
+    "khoDzmKgpJBYliAY4qA73v7u5UIepE8QgV0jCOhxJCPubP8dg+/PlLLVKyxU5Cdi\n" \
+    "QtZj2EMy4s9xlNKzX8XezE0MHEa6bQpnFwIDAQAB\n" \
+    "-----END RSA PUBLIC KEY-----\n"
 
 #endif
