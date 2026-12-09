@@ -80,13 +80,16 @@ jobs:
       - name: List build outputs
         if: always()
         run: |
-          find . -path ./TMessagesProj/jni -prune -o \( -name "*.apk" -o -name "*.aab" \) -print -exec ls -lh {} \; || true
+          FILES=$(find . -path ./TMessagesProj/jni -prune -o -type f -path "*build/outputs*" -not -path "*/outputs/logs/*" -print -exec ls -lh {} \; 2>/dev/null | head -60 | tr '\n' ';')
+          echo "::notice title=build-outputs::$FILES"
+          echo "$FILES" | tr ';' '\n' >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload APK
+      - name: Upload build outputs
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ExtraGram-apk
+          name: ExtraGram-outputs
           path: |
-            **/build/outputs/apk/**/*.apk
-            **/build/outputs/bundle/**/*.aab
-          if-no-files-found: error
+            **/build/outputs/apk/**
+            **/build/outputs/bundle/**
+          if-no-files-found: warn
