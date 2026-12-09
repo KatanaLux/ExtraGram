@@ -77,19 +77,19 @@ jobs:
           chmod +x gradlew
           ./gradlew :TMessagesProj_App:assembleAfatRelease $ARGS --stacktrace
 
-      - name: List build outputs
+      - name: Locate APKs
         if: always()
         run: |
-          FILES=$(find . -path ./TMessagesProj/jni -prune -o -type f -path "*build/outputs*" -not -path "*/outputs/logs/*" -print -exec ls -lh {} \; 2>/dev/null | head -60 | tr '\n' ';')
-          echo "::notice title=build-outputs::$FILES"
-          echo "$FILES" | tr ';' '\n' >> "$GITHUB_STEP_SUMMARY"
+          FILES=$(find . -path ./TMessagesProj/jni -prune -o \( -name "*.apk" -o -name "*.aab" \) -type f -print -exec ls -lh {} \; 2>/dev/null | tr '\n' ';')
+          echo "::notice title=apk-files::${FILES:-NONE FOUND}"
+          echo "${FILES:-NONE FOUND}" | tr ';' '\n' >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload build outputs
+      - name: Upload APK
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ExtraGram-outputs
+          name: ExtraGram-apk
           path: |
-            **/build/outputs/apk/**
-            **/build/outputs/bundle/**
+            **/build/**/*.apk
+            **/build/**/*.aab
           if-no-files-found: warn
