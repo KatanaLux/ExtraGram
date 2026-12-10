@@ -476,12 +476,16 @@ void ConnectionsManager::loadConfig() {
 
     initDatacenters();
 
+    if (currentDatacenterId != 0 && datacenters.find(currentDatacenterId) == datacenters.end()) {
+        currentDatacenterId = EG_DC_ID; // ExtraGram: stale config pointing at a datacenter we do not have
+    }
+
     if ((!datacenters.empty() && currentDatacenterId == 0) || pushSessionId == 0) {
         if (pushSessionId == 0) {
             RAND_bytes((uint8_t *) &pushSessionId, 8);
         }
         if (currentDatacenterId == 0) {
-            currentDatacenterId = 2;
+            currentDatacenterId = EG_DC_ID; // ExtraGram: upstream default was DC 2, which does not exist here
         }
         saveConfig();
     }
@@ -3231,7 +3235,11 @@ void ConnectionsManager::processRequestQueue(uint32_t connectionTypes, uint32_t 
 
 Datacenter *ConnectionsManager::getDatacenterWithId(uint32_t datacenterId) {
     if (datacenterId == DEFAULT_DATACENTER_ID) {
-        return datacenters[currentDatacenterId];
+        auto cur = datacenters.find(currentDatacenterId);
+        if (cur == datacenters.end()) {
+            cur = datacenters.find(EG_DC_ID);
+        }
+        return cur != datacenters.end() ? cur->second : nullptr;
     }
     auto iter = datacenters.find(datacenterId);
     return iter != datacenters.end() ? iter->second : nullptr;
