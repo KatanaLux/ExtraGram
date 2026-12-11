@@ -3,6 +3,9 @@ name: Build ExtraGram APK
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'server/**'
+      - '**.md'
   workflow_dispatch:
     inputs:
       abi:
