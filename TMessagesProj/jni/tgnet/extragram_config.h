@@ -21,4 +21,7 @@
     "QtZj2EMy4s9xlNKzX8XezE0MHEa6bQpnFwIDAQAB\n" \
     "-----END RSA PUBLIC KEY-----\n"
 
+// Fingerprint of the key above (low 64 bits of SHA1(n,e)), must equal KeyFingerprint in the server config.
+#define EG_SERVER_KEY_FINGERPRINT 12240908862933197005ULL
+
 #endif
