@@ -1,4 +1,4 @@
-# ExtraGram APK build (Telegram-Android 12.9.2, layer 228)
+# ExtraGram APK build (Telegram-Android 12.9.2, layer 228) - with error annotations
 name: Build ExtraGram APK
 
 on:
