@@ -79,7 +79,18 @@ jobs:
             ARGS="$ARGS -PRELEASE_STORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }} -PRELEASE_KEY_ALIAS=${{ secrets.KEY_ALIAS }} -PRELEASE_KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}"
           fi
           chmod +x gradlew
-          ./gradlew :TMessagesProj_App:assembleAfatRelease $ARGS --stacktrace
+          set -o pipefail
+          ./gradlew :TMessagesProj_App:assembleAfatRelease $ARGS --stacktrace 2>&1 | tee /tmp/gradle.log
+
+      - name: Surface Gradle errors
+        if: failure()
+        run: |
+          {
+            grep -B2 -A12 "What went wrong" /tmp/gradle.log | head -30
+            grep -E "error:|fatal error|undefined reference|Execution failed|FAILED" /tmp/gradle.log | head -12
+          } 2>/dev/null | cut -c1-280 > /tmp/err.txt || true
+          MSG=$(sed 's/%/%25/g;s/\r//g' /tmp/err.txt | sed ':a;N;$!ba;s/\n/%0A/g')
+          echo "::error title=gradle-errors::${MSG:-no-error-lines-found}"
 
       - name: Verify APK
         if: always()
