@@ -5,6 +5,7 @@
 - They enter that number in the ExtraGram app.
 - Teamgram POSTs the login code to /code (docker-internal only); the bot delivers it to the owner of the number.
 """
+import hashlib
 import hmac
 import json
 import logging
@@ -25,6 +26,8 @@ ALLOWED = {int(x) for x in os.environ.get("ALLOWED_USER_IDS", "").replace(" ", "
 MAX_PER_USER = int(os.environ.get("MAX_NUMBERS_PER_USER", "5"))
 DB_PATH = os.environ.get("DB_PATH", "/data/numbers.db")
 HTTP_PORT = int(os.environ.get("HTTP_PORT", "8181"))
+OTP_SECRET = os.environ.get("OTP_WEBHOOK_SECRET", "")  # gramsrv OTP webhook v1 signing secret
+OTP_MAX_SKEW = 300
 API = f"https://api.telegram.org/bot{TOKEN}"
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -43,6 +46,7 @@ def db():
             "CREATE TABLE IF NOT EXISTS numbers (digits TEXT PRIMARY KEY, display TEXT NOT NULL,"
             " region TEXT NOT NULL, chat_id INTEGER NOT NULL, created INTEGER NOT NULL)"
         )
+        _db.execute("CREATE TABLE IF NOT EXISTS deliveries (id TEXT PRIMARY KEY, created INTEGER NOT NULL)")
         _db.commit()
     return _db
 
@@ -202,7 +206,59 @@ class CodeHandler(BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
         self._reply(200, {"ok": True}) if self.path == "/health" else self._reply(404, {"ok": False})
 
+    def _otp_delivery(self):
+        """gramsrv OTP webhook v1: signed POST with {delivery_id, channel, recipient, code, purpose}."""
+        def reject(status, code, retryable=False):
+            return self._reply(status, {"accepted": False, "error_code": code, "retryable": retryable})
+
+        if not OTP_SECRET:
+            return reject(503, "NOT_CONFIGURED", True)
+        try:
+            length = min(int(self.headers.get("Content-Length", "0")), 16384)
+            raw = self.rfile.read(length)
+            ts = self.headers.get("X-Telesrv-Timestamp", "")
+            sig = self.headers.get("X-Telesrv-Signature", "").strip().lower()
+            if sig.startswith("sha256="):
+                sig = sig[7:]
+            if abs(time.time() - int(ts)) > OTP_MAX_SKEW:
+                return reject(401, "STALE_TIMESTAMP")
+            mac = hmac.new(OTP_SECRET.encode(), ts.encode() + b"." + raw, hashlib.sha256).hexdigest()
+            if not hmac.compare_digest(mac, sig):
+                return reject(401, "BAD_SIGNATURE")
+            body = json.loads(raw)
+            delivery_id = str(body["delivery_id"])
+            channel = body.get("channel")
+            digits = re.sub(r"\D", "", str(body["recipient"]))
+            code = re.sub(r"\D", "", str(body["code"]))
+            purpose = str(body.get("purpose", "login_sms"))
+        except Exception:  # noqa: BLE001
+            return reject(400, "BAD_REQUEST")
+        if channel != "sms" or not code:
+            return reject(422, "CHANNEL_UNSUPPORTED")
+        with _db_lock:
+            row = db().execute("SELECT chat_id, display FROM numbers WHERE digits=?", (digits,)).fetchone()
+            if not row:
+                log.info("otp for unknown number ...%s", digits[-4:])
+                return reject(422, "RECIPIENT_INVALID")
+            cur = db().execute("INSERT OR IGNORE INTO deliveries VALUES (?,?)", (delivery_id, int(time.time())))
+            db().commit()
+            fresh = cur.rowcount == 1
+        if not fresh:  # replay of the same delivery id: acknowledge without sending again
+            return self._reply(200, {"accepted": True, "message_id": "duplicate"})
+        what = "Подтверждение смены номера" if purpose == "change_phone" else "Код входа ExtraGram"
+        res = tg("sendMessage", chat_id=row[0], parse_mode="HTML",
+                 text=f"🔐 {what}: <b>{code}</b>\nНомер: <code>{row[1]}</code>\n\nНикому не сообщай этот код.")
+        if not res.get("ok"):
+            with _db_lock:
+                db().execute("DELETE FROM deliveries WHERE id=?", (delivery_id,))
+                db().commit()
+            return reject(502, "DELIVERY_FAILED", True)
+        log.info("otp delivered for number ...%s", digits[-4:])
+        return self._reply(200, {"accepted": True, "message_id": f"tg-{res['result']['message_id']}"})
+
     def do_POST(self):  # noqa: N802
+        if self.path == "/v1/otp/deliveries":
+            return self._otp_delivery()
         if self.path != "/code":
             return self._reply(404, {"ok": False})
         if not hmac.compare_digest(self.headers.get("X-Secret", ""), SECRET):
