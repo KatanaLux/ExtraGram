@@ -1457,7 +1457,7 @@ public class LocaleController {
 
     // ExtraGram: show our own name everywhere strings come from (built-in resources or server language pack).
     private static String egBrand(String value) {
-        return value == null ? null : value.replace("Telegram", "ExtraGram");
+        return value == null ? null : value.replace("Telegram", "ExtraGram").replace("Telesrv", "ExtraGram");
     }
 
     public static String getServerString(String key) {
