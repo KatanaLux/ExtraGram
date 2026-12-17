@@ -1474,7 +1474,12 @@ public class LocaleController {
         if (value == null) {
             return "LOC_ERR:" + key;
         }
-        return value;
+        return egBrand(value);
+    }
+
+    // ExtraGram: show our own name everywhere strings come from (built-in resources or server language pack).
+    private static String egBrand(String value) {
+        return value == null ? null : value.replace("Telegram", "ExtraGram").replace("Telesrv", "ExtraGram");
     }
 
     public static String getServerString(String key) {
@@ -1482,7 +1487,7 @@ public class LocaleController {
         if (value == null) {
             value = getInstance().getLocalizedString(key);
         }
-        return value;
+        return egBrand(value);
     }
 
     public static String getString(@StringRes int res) {
