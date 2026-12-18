@@ -1,0 +1,147 @@
+diff --git a/cmd/telesrv-admin/web/src/components/CommandFlow.tsx b/cmd/telesrv-admin/web/src/components/CommandFlow.tsx
+index 2fe73b59..2a6f4f4d 100644
+--- a/cmd/telesrv-admin/web/src/components/CommandFlow.tsx
++++ b/cmd/telesrv-admin/web/src/components/CommandFlow.tsx
+@@ -32,6 +32,9 @@ export function CommandFlow({
+   onResult,
+   onClose,
+   disabled = false,
++  // ExtraGram: opt-in mode for low-risk imports - no dry-run step, the confirm button commits directly.
++  skipDryRun = false,
++  defaultReason = "",
+   // Rendered under the reason field: the request preview is derived from the
+   // payload, so a form with inputs wants the operator to see exactly what will
+   // be sent before they run it.
+@@ -54,6 +57,8 @@ export function CommandFlow({
+   onResult?: (result: CommandResult) => void;
+   onClose: () => void;
+   disabled?: boolean;
++  skipDryRun?: boolean;
++  defaultReason?: string;
+   extra?: ReactNode;
+   // Form commands (an uploaded .zip, a directory of animation frames) post
+   // multipart rather than JSON. When set, the flow builds the request body
+@@ -62,7 +67,7 @@ export function CommandFlow({
+   form?: (fields: { reason: string; confirm: boolean; command_id: string }) => FormData;
+ }) {
+   const { t } = useI18n();
+-  const [reason, setReason] = useState("");
++  const [reason, setReason] = useState(defaultReason);
+   const [result, setResult] = useState<CommandResult | null>(null);
+   const [error, setError] = useState("");
+   const [busy, setBusy] = useState(false);
+@@ -78,7 +83,7 @@ export function CommandFlow({
+     }
+   }, [payload]);
+ 
+-  const canConfirm = Boolean(result?.dry_run) && !result?.error;
++  const canConfirm = skipDryRun ? !disabled : Boolean(result?.dry_run) && !result?.error;
+ 
+   async function run(confirm: boolean) {
+     if (!reason.trim()) {
+@@ -87,7 +92,7 @@ export function CommandFlow({
+     }
+     setBusy(true);
+     setError("");
+-    const fields = { reason, confirm, command_id: confirm ? (result?.command_id ?? "") : "" };
++    const fields = { reason, confirm, command_id: confirm && !skipDryRun ? (result?.command_id ?? "") : "" };
+     try {
+       const body: FormData | Record<string, unknown> = form
+         ? form(fields)
+@@ -133,11 +138,13 @@ export function CommandFlow({
+             <div className={`command-step ${reason.trim() ? "done" : "active"}`}>
+               <span>1</span><strong>{t("action.stepReason")}</strong>
+             </div>
+-            <div className={`command-step ${result?.dry_run ? "done" : reason.trim() ? "active" : ""}`}>
+-              <span>2</span><strong>{t("action.stepDryRun")}</strong>
+-            </div>
+-            <div className={`command-step ${result && !result.dry_run && !result.error ? "done" : canConfirm ? "active" : ""}`}>
+-              <span>3</span><strong>{t("action.stepConfirm")}</strong>
++            {!skipDryRun && (
++              <div className={`command-step ${result?.dry_run ? "done" : reason.trim() ? "active" : ""}`}>
++                <span>2</span><strong>{t("action.stepDryRun")}</strong>
++              </div>
++            )}
++            <div className={`command-step ${result && !result.dry_run && !result.error ? "done" : (skipDryRun ? reason.trim() : canConfirm) ? "active" : ""}`}>
++              <span>{skipDryRun ? 2 : 3}</span><strong>{t("action.stepConfirm")}</strong>
+             </div>
+           </div>
+           {children}
+@@ -174,10 +181,12 @@ export function CommandFlow({
+         </div>
+         <div className="modal-actions">
+           <button className="btn" type="button" onClick={onClose} disabled={busy}>{t("common.close")}</button>
+-          <button className="btn icon-text" type="button" onClick={() => void run(false)} disabled={busy || disabled}>
+-            {busy ? <Loader2 size={15} className="spin" /> : <Play size={15} />}
+-            {result ? t("action.runAgain") : t("action.runDry")}
+-          </button>
++          {!skipDryRun && (
++            <button className="btn icon-text" type="button" onClick={() => void run(false)} disabled={busy || disabled}>
++              {busy ? <Loader2 size={15} className="spin" /> : <Play size={15} />}
++              {result ? t("action.runAgain") : t("action.runDry")}
++            </button>
++          )}
+           <button className="btn danger icon-text" type="button" onClick={() => void run(true)} disabled={busy || !canConfirm}>
+             <CheckCircle2 size={15} />
+             {t("action.confirm")}
+diff --git a/cmd/telesrv-admin/web/src/pages/GiftPackModal.tsx b/cmd/telesrv-admin/web/src/pages/GiftPackModal.tsx
+index 7824b337..7850dedb 100644
+--- a/cmd/telesrv-admin/web/src/pages/GiftPackModal.tsx
++++ b/cmd/telesrv-admin/web/src/pages/GiftPackModal.tsx
+@@ -29,6 +29,8 @@ export function GiftPackModal({ onClose, onImported }: { onClose: () => void; on
+       onResult={setOutcome}
+       onClose={onClose}
+       disabled={!file}
++      skipDryRun
++      defaultReason="gift pack import"
+       // A file cannot go in the JSON preview, so it is named there instead --
+       // the operator still sees which archive is about to be imported.
+       payload={() => ({ file: file ? file.name : null, bytes: file?.size ?? 0 })}
+diff --git a/cmd/telesrv-admin/web/src/pages/GiftsPage.tsx b/cmd/telesrv-admin/web/src/pages/GiftsPage.tsx
+index 22a3c39a..09499f9d 100644
+--- a/cmd/telesrv-admin/web/src/pages/GiftsPage.tsx
++++ b/cmd/telesrv-admin/web/src/pages/GiftsPage.tsx
+@@ -321,11 +321,11 @@ return {
+   }
+ 
+   async function confirmImport() {
+-    if (!preview) return;
++    if (!(importSource === "official" ? sourceGiftID : file)) return;
+     setBusy(true); setImportError("");
+     try {
+-      if (importSource === "official") await api.importOfficialGift(officialPayload(true, preview.command_id));
+-      else await api.importGift(uploadForm(true, preview.command_id));
++      if (importSource === "official") await api.importOfficialGift(officialPayload(true, ""));
++      else await api.importGift(uploadForm(true, ""));
+ 		setPreview(null); setFile(null); setGiftID("0"); setTitle(""); setSourceGiftID("");
+       await load();
+       setImportOpen(false);
+@@ -336,7 +336,7 @@ return {
+ 
+   function startImport() {
+ 	setGiftID("0"); setTitle(""); setStars("50"); setConvertStars("50"); setSortOrder("0");
+-    setEnabled(true); setSupportOnly(false); setPremium(false); setBirthday(false); setLimit("0"); setReleasedBy(""); setPerUserLimit("0"); setReason(""); setFile(null); setPreview(null); setImportError("");
++    setEnabled(true); setSupportOnly(false); setPremium(false); setBirthday(false); setLimit("0"); setReleasedBy(""); setPerUserLimit("0"); setReason("gift import"); setFile(null); setPreview(null); setImportError("");
+     setImportSource("official"); setSourceGiftID(""); setOfficialQuery(""); setOfficialCategory("all"); setImportOpen(true);
+   }
+ 
+@@ -405,8 +405,7 @@ return {
+             <div className="command-body gift-import-modal-body">
+               <div className="command-steps">
+                 <div className={`command-step ${(importSource === "official" ? sourceGiftID : file) ? "done" : "active"}`}><span>1</span><strong>{t("gifts.stepDetails")}</strong></div>
+-                <div className={`command-step ${preview ? "done" : (importSource === "official" ? sourceGiftID : file) ? "active" : ""}`}><span>2</span><strong>{t("gifts.stepValidate")}</strong></div>
+-                <div className={`command-step ${preview ? "active" : ""}`}><span>3</span><strong>{t("gifts.stepImport")}</strong></div>
++                <div className={`command-step ${(importSource === "official" ? sourceGiftID : file) ? "active" : ""}`}><span>2</span><strong>{t("gifts.stepImport")}</strong></div>
+               </div>
+               <div className="gift-source-tabs">
+                 <button className={`btn ${importSource === "official" ? "primary" : ""}`} type="button" onClick={() => { setImportSource("official"); setPreview(null); }}>{t("gifts.officialSource")}</button>
+@@ -541,8 +540,7 @@ return {
+             </div>
+             <div className="modal-actions">
+               <button className="btn" type="button" onClick={() => setImportOpen(false)} disabled={busy}>{t("common.close")}</button>
+-              <button className="btn" type="button" onClick={validateImport} disabled={busy}>{busy ? <Loader2 className="spin" size={15} /> : <ShieldCheck size={15} />}{t("gifts.validate")}</button>
+-              <button className="btn primary" type="button" onClick={confirmImport} disabled={busy || !preview}><Upload size={15} />{t("gifts.confirmImport")}</button>
++              <button className="btn primary" type="button" onClick={confirmImport} disabled={busy || !(importSource === "official" ? sourceGiftID : file)}><Upload size={15} />{t("gifts.confirmImport")}</button>
+             </div>
+           </section>
+         </div>,
